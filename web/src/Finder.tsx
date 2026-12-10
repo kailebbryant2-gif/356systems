@@ -72,8 +72,13 @@ const date = (s: string | null | undefined) => {
 const yesNo = (b: boolean | null) => (b === null ? 'Unknown' : b ? 'Yes' : 'No');
 const titleCase = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
 
-const typeLabel = (p: FinderProperty) =>
-  p.units ? (p.units >= 5 ? 'Apartment (5+)' : p.units >= 2 ? `Multi-family (${p.units})` : p.propertyType) : p.propertyType;
+const typeLabel = (p: FinderProperty) => {
+  const u = p.units ?? (p.propertyType === 'Single Family' ? 1 : null);
+  if (u === 1) return 'Single family';
+  if (u && u <= 4) return `Small multifamily (${u})`;
+  if (u) return `Multifamily (${u})`;
+  return p.propertyType === 'Multi-Family' ? 'Small multifamily' : p.propertyType === 'Apartment' ? 'Multifamily' : p.propertyType || '—';
+};
 
 const LISTING_LABEL: Record<FinderProperty['listing']['status'], string> = {
   active: 'Listed for sale',
@@ -107,6 +112,7 @@ interface FormState {
   zip: string;
   address: string;
   radius: string;
+  sf: boolean;
   mf: boolean;
   apt: boolean;
   minUnits: string;
@@ -132,6 +138,7 @@ const EMPTY_FORM: FormState = {
   zip: '',
   address: '',
   radius: '1',
+  sf: true,
   mf: true,
   apt: true,
   minUnits: '',
@@ -216,8 +223,9 @@ function SearchForm({ cfg, busy, onSearch }: { cfg: FinderConfig | null; busy: b
 
       <label>Property type</label>
       <div className="checks-row">
-        <label className="chk"><input type="checkbox" checked={f.mf} onChange={(e) => set('mf', e.target.checked)} /> Multi-family (2–4 units)</label>
-        <label className="chk"><input type="checkbox" checked={f.apt} onChange={(e) => set('apt', e.target.checked)} /> Apartment (5+ units)</label>
+        <label className="chk"><input type="checkbox" checked={f.sf} onChange={(e) => set('sf', e.target.checked)} /> Single family</label>
+        <label className="chk"><input type="checkbox" checked={f.mf} onChange={(e) => set('mf', e.target.checked)} /> Small multifamily (2–4 units)</label>
+        <label className="chk"><input type="checkbox" checked={f.apt} onChange={(e) => set('apt', e.target.checked)} /> Multifamily (5–50 units)</label>
       </div>
 
       <details className="filters" open={filterCount > 0 || undefined}>
@@ -265,7 +273,7 @@ function SearchForm({ cfg, busy, onSearch }: { cfg: FinderConfig | null; busy: b
 
       <div className="depth">
         <div>
-          <span className="flabel">Search depth</span>
+          <span className="flabel">Records to scan</span>
           <div className="seg">
             {Array.from({ length: maxPages }, (_, i) => i + 1).map((n) => (
               <button type="button" key={n} className={f.pages === n ? 'on' : ''} onClick={() => set('pages', n)}>
@@ -274,10 +282,6 @@ function SearchForm({ cfg, busy, onSearch }: { cfg: FinderConfig | null; busy: b
             ))}
           </div>
         </div>
-        <p className="depth-note">
-          Records scanned. Uses up to {f.pages + 2} data requests; repeat searches are free for a week.
-          {cfg && <> You have {cfg.budget.user} left today.</>}
-        </p>
       </div>
 
       <button className={`btn ${busy ? 'busy' : ''}`} type="submit" disabled={busy}>
@@ -300,7 +304,7 @@ function toCriteria(f: FormState) {
   const location = f.mode === 'zip' ? { mode: 'zip', zip: f.zip } : f.mode === 'city' ? { mode: 'city', city: f.city, state: f.state } : { mode: 'radius', address: f.address, radius: Number(f.radius) };
   return {
     location,
-    propertyTypes: [f.mf && 'Multi-Family', f.apt && 'Apartment'].filter(Boolean),
+    propertyTypes: [f.sf && 'Single Family', f.mf && 'Multi-Family', f.apt && 'Apartment'].filter(Boolean),
     minUnits: n(f.minUnits),
     maxUnits: n(f.maxUnits),
     minYearsSinceSale: n(f.minYearsSinceSale),
@@ -482,7 +486,7 @@ function MetaBar({ meta }: { meta: SearchMeta }) {
     <section className={`card meta ${meta.partial ? 'meta-partial' : ''}`}>
       <div className="meta-nums">
         <div><strong>{meta.matched.toLocaleString('en-US')}</strong><span>matches</span></div>
-        <div><strong>{meta.buildings.toLocaleString('en-US')}</strong><span>buildings scanned</span></div>
+        <div><strong>{meta.buildings.toLocaleString('en-US')}</strong><span>properties scanned</span></div>
         <div><strong>{meta.totalAvailable === null ? '—' : meta.totalAvailable.toLocaleString('en-US')}</strong><span>records in area</span></div>
         <div><strong>{meta.requests.made}</strong><span>new requests{meta.requests.fromCache ? ` · ${meta.requests.fromCache} cached` : ''}</span></div>
       </div>
@@ -519,7 +523,7 @@ interface OfferInputs {
 }
 
 function OfferPanel({ p, onClose, onSave, onAnalyze }: { p: FinderProperty; onClose: () => void; onSave: (mao: number | null) => void; onAnalyze: (x: Omit<AnalyzePrefill, 'key'>) => void }) {
-  const [inp, setInp] = useState<OfferInputs>({ units: p.units ? String(p.units) : '', rentPerUnit: '', rehab: '', downPct: '', rate: '', capRate: '' });
+  const [inp, setInp] = useState<OfferInputs>({ units: p.units ? String(p.units) : p.propertyType === 'Single Family' ? '1' : '', rentPerUnit: '', rehab: '', downPct: '', rate: '', capRate: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<UnderwriteResponse | null>(null);
@@ -592,7 +596,7 @@ function OfferPanel({ p, onClose, onSave, onAnalyze }: { p: FinderProperty; onCl
         <div className="card form offer-form">
           <div className="filter-grid">
             <div>
-              <span className="flabel">Units{!p.units && <span className="req"> required</span>}</span>
+              <span className="flabel">Units{!p.units && p.propertyType !== 'Single Family' && <span className="req"> required</span>}</span>
               <input className="input input-plain" inputMode="numeric" placeholder={p.units ? String(p.units) : 'Enter units'} value={inp.units} onChange={(e) => set('units', digits(e.target.value, 4))} />
             </div>
             {moneyIn('rentPerUnit', 'Rent per unit', 'Estimate')}
@@ -855,9 +859,9 @@ export function FinderPage({ onAnalyze }: { onAnalyze: (x: Omit<AnalyzePrefill, 
           <span className="pulse" /> Deal finder
         </div>
         <h1>
-          Find multifamily deals <span className="hl">before they hit the market.</span>
+          Find deals <span className="hl">before they hit the market.</span>
         </h1>
-        <p>Search property records for 2–4 unit and 5+ unit buildings, ranked by prospecting indicators. Analyze any one down to a maximum offer.</p>
+        <p>Search property records for single-family homes and multifamily buildings, ranked by prospecting indicators. Analyze any one down to a maximum offer.</p>
       </section>
 
       <div className="seg seg-full subtabs">

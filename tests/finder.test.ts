@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addressKey } from '../shared/address';
 import { indexListings, isUnitRecord, toFinderProperty, type RcPropertyRecord, type RcSaleListing } from '../shared/finder/property';
 import { DEFAULT_SCORING, scoreProperty, scoringConfig } from '../shared/finder/scoring';
-import { parseCriteria, passesLocalFilters, propertyParams, runSearch } from '../shared/finder/search';
+import { categoryOf, parseCriteria, passesLocalFilters, propertyParams, runSearch } from '../shared/finder/search';
 import { defaultAssumptions, mergeAssumptions, underwrite } from '../shared/finder/underwrite';
 import { __resetRentcastForTests } from '../shared/sources/rentcastClient';
 
@@ -114,6 +114,34 @@ describe('search criteria', () => {
     expect(passesLocalFilters(p, c)).toBe(false); // Individual owner
     expect(passesLocalFilters({ ...p, owner: { ...p.owner, type: 'Organization' } }, c)).toBe(true);
     expect(passesLocalFilters({ ...p, owner: { ...p.owner, type: 'Organization' }, units: null }, c)).toBe(false);
+  });
+});
+
+describe('single family and categories', () => {
+  it('categorizes by unit count first, then by RentCast type', () => {
+    expect(categoryOf({ units: 4, propertyType: 'Apartment' })).toBe('Multi-Family');
+    expect(categoryOf({ units: 12, propertyType: 'Apartment' })).toBe('Apartment');
+    expect(categoryOf({ units: 80, propertyType: 'Apartment' })).toBeNull();
+    expect(categoryOf({ units: null, propertyType: 'Single Family' })).toBe('Single Family');
+    expect(categoryOf({ units: null, propertyType: 'Condo' })).toBeNull();
+  });
+  it('searches single-family homes and filters to the chosen categories', () => {
+    const c = parseCriteria({ location: { mode: 'zip', zip: '63118' }, propertyTypes: ['Single Family'] });
+    expect(propertyParams(c).propertyType).toBe('Single Family');
+    const house = toFinderProperty(rec({ propertyType: 'Single Family', features: {} }), none, undefined, NOW);
+    expect(passesLocalFilters(house, c)).toBe(true);
+    expect(passesLocalFilters(toFinderProperty(rec(), none, undefined, NOW), c)).toBe(false);
+  });
+  it('underwrites a single-family home as one unit with tenant-paid water', () => {
+    const house = toFinderProperty(rec({ propertyType: 'Single Family', features: {} }), none, undefined, NOW);
+    const a = defaultAssumptions(house);
+    expect(a.units).toBe(1);
+    expect(a.downPct).toBe(0.15);
+    const u = underwrite({ property: house, assumptions: a, rent: { rent: 1400, low: 1, high: 2, beds: 3, comps: [] } as any, value: { value: 160000, low: 1, high: 2, comps: [] }, taxRateFallback: null });
+    expect(u.ok).toBe(true);
+    expect(u.annual!.utilities).toBe(0);
+    expect(u.value.basis).toBe('avm');
+    expect(u.lines.find((l) => l.key === 'units')!.source).toBe('default');
   });
 });
 

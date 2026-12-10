@@ -17,7 +17,19 @@ import { scoringConfig } from './scoring';
 export const PAGE_SIZE = 500;
 export const MAX_PAGES = Math.max(1, Math.min(10, Number(process.env.FINDER_MAX_PAGES) || 4));
 
-export type PropertyTypeOpt = 'Multi-Family' | 'Apartment';
+export type PropertyTypeOpt = 'Single Family' | 'Multi-Family' | 'Apartment';
+
+/** Largest building the "Multifamily (5–50)" category includes. */
+export const MAX_MF_UNITS = 50;
+
+/**
+ * Which category a building belongs to: by unit count when the record has it (RentCast types some
+ * 2–4 unit buildings as "Apartment"), otherwise by its RentCast property type.
+ */
+export function categoryOf(p: { units: number | null; propertyType: string }): PropertyTypeOpt | null {
+  if (p.units) return p.units === 1 ? 'Single Family' : p.units <= 4 ? 'Multi-Family' : p.units <= MAX_MF_UNITS ? 'Apartment' : null;
+  return p.propertyType === 'Single Family' || p.propertyType === 'Multi-Family' || p.propertyType === 'Apartment' ? p.propertyType : null;
+}
 
 export interface SearchCriteria {
   location:
@@ -89,7 +101,7 @@ export function parseCriteria(body: any): SearchCriteria {
     location = { mode: 'radius', address, radius };
   } else throw new Error('Choose how to search: city, ZIP code or radius.');
 
-  const types = (Array.isArray(body?.propertyTypes) ? body.propertyTypes : []).filter((t: string) => t === 'Multi-Family' || t === 'Apartment');
+  const types = (Array.isArray(body?.propertyTypes) ? body.propertyTypes : []).filter((t: string) => t === 'Single Family' || t === 'Multi-Family' || t === 'Apartment');
   if (!types.length) throw new Error('Choose at least one property type.');
   const n = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   const ownerType = body?.ownerType === 'Individual' || body?.ownerType === 'Organization' ? body.ownerType : 'any';
@@ -134,6 +146,8 @@ export function propertyParams(c: SearchCriteria): Record<string, string> {
 /** Filters applied on our side, on the data RentCast returned. Unknown values never pass an "only" filter. */
 export function passesLocalFilters(p: FinderProperty, c: SearchCriteria): boolean {
   if (!c.includeListed && p.listing.status === 'active') return false;
+  const cat = categoryOf(p);
+  if (!cat || !c.propertyTypes.includes(cat)) return false;
   if (c.minUnits && !(p.units !== null && p.units >= c.minUnits)) return false;
   if (c.maxUnits && !(p.units !== null && p.units <= c.maxUnits)) return false;
   if (c.minYearsSinceSale && !(p.yearsSinceSale !== null && p.yearsSinceSale >= c.minYearsSinceSale)) return false;
@@ -243,7 +257,7 @@ export async function runSearch(c: SearchCriteria, user: string): Promise<Search
   if (store.size > 20000) for (const k of [...store.keys()].slice(0, store.size - 20000)) store.delete(k);
   const matched = all.filter((p) => passesLocalFilters(p, c)).sort((a, b) => b.opportunity.score - a.opportunity.score);
 
-  if (unitRecords) notes.push(`${unitRecords.toLocaleString('en-US')} records for individual units inside buildings were skipped; results are whole buildings.`);
+  if (unitRecords) notes.push(`${unitRecords.toLocaleString('en-US')} records for individual units inside buildings were skipped; results are whole properties.`);
   if (c.minYearsSinceSale) notes.push('Years since sale was filtered by RentCast, so properties with no recorded sale (common in non-disclosure states) are not included.');
 
   return {

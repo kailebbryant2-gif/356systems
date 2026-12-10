@@ -35,14 +35,16 @@ export interface UnderwriteAssumptions {
 }
 
 export function defaultAssumptions(p: Pick<FinderProperty, 'units' | 'propertyType'>): UnderwriteAssumptions {
+  const single = p.units === 1 || (!p.units && p.propertyType === 'Single Family');
   // By unit count when known (RentCast types some 2–4 unit buildings as "Apartment").
   const commercial = p.units ? p.units >= MARKET.commercialMinUnits : p.propertyType === 'Apartment';
   return {
-    units: p.units,
+    // A single-family record often has no unit count; it is one unit by definition.
+    units: p.units ?? (single ? 1 : null),
     rentPerUnit: null,
     rehab: 0,
     closingPct: DEFAULTS.closingCostPct.value,
-    downPct: commercial ? MARKET.commercialLoan.down : MARKET.smallLoan.down,
+    downPct: commercial ? MARKET.commercialLoan.down : single ? DEFAULTS.downPaymentSingleFamily.value : MARKET.smallLoan.down,
     rate: DEFAULTS.interestRate.value,
     amortYears: commercial ? 25 : 30,
     capRate: DEFAULTS.incomeCapRate.value,
@@ -175,7 +177,14 @@ export function underwrite(args: {
   // ---- Units and rent: never invented ----
   const units = a.units;
   if (!units) missing.push('Unit count: the property record doesn’t have it. Enter the number of units.');
-  else add('units', 'Units', String(units), uk.has('units') ? 'user' : 'verified', uk.has('units') ? 'Entered by you.' : 'Property record (RentCast public record data).');
+  else
+    add(
+      'units',
+      'Units',
+      String(units),
+      uk.has('units') ? 'user' : p.units ? 'verified' : 'default',
+      uk.has('units') ? 'Entered by you.' : p.units ? 'Property record (RentCast public record data).' : 'Single-family home: one unit.',
+    );
 
   const rentPerUnit = a.rentPerUnit ?? rent?.rent ?? null;
   if (!rentPerUnit) missing.push('Rent: no rent estimate is available. Enter a rent per unit.');
@@ -219,15 +228,16 @@ export function underwrite(args: {
     warnings.push('No tax bill on record, so taxes are an estimate. Look up the actual bill before offering.');
   }
 
-  const waterMonthly = (DEFAULTS.waterSewerTrashPer2Units.value / 2) * units;
+  // Same rule as the deal analyzer: owner pays water/sewer/trash on multifamily; the tenant does on a single-family home.
+  const waterMonthly = units > 1 ? (DEFAULTS.waterSewerTrashPer2Units.value / 2) * units : 0;
   add('insurance', 'Insurance', '0.6% of price + rehab', 'default', DEFAULTS.insurancePctOfCoverage.note);
-  add('utilities', 'Water, sewer, trash', `${money(waterMonthly)}/mo`, 'default', '$75 per unit per month, owner-paid. Tenants pay electric and gas.');
+  add('utilities', 'Water, sewer, trash', `${money(waterMonthly)}/mo`, 'default', units > 1 ? '$75 per unit per month, owner-paid. Tenants pay electric and gas.' : 'Paid by the tenant on a single-family home.');
   add('vacancy', 'Vacancy', pct(a.vacancyPct), src('vacancyPct', 'default'), DEFAULTS.vacancyPct.note);
   add('maintenance', 'Maintenance', pct(a.maintenancePct), src('maintenancePct', 'default'), DEFAULTS.maintenancePct.note);
   add('management', 'Management', pct(a.managementPct), src('managementPct', 'default'), commercial ? MARKET.managementCommercial.note : DEFAULTS.managementPct.note);
   add('rehab', 'Rehab budget', money(a.rehab), src('rehab', 'default'), uk.has('rehab') ? 'Entered by you.' : 'None assumed. Enter your rehab estimate after you see the property.');
   add('closing', 'Closing costs', pct(a.closingPct), src('closingPct', 'default'), DEFAULTS.closingCostPct.note);
-  add('loan', 'Financing', `${pct(a.downPct, 0)} down · ${pct(a.rate)} · ${a.amortYears} yr`, uk.has('downPct') || uk.has('rate') || uk.has('amortYears') ? 'user' : 'default', commercial ? MARKET.commercialLoan.note : MARKET.smallLoan.note);
+  add('loan', 'Financing', `${pct(a.downPct, 0)} down · ${pct(a.rate)} · ${a.amortYears} yr`, uk.has('downPct') || uk.has('rate') || uk.has('amortYears') ? 'user' : 'default', commercial ? MARKET.commercialLoan.note : units === 1 ? DEFAULTS.downPaymentSingleFamily.note : MARKET.smallLoan.note);
   add('caprate', 'Cap rate (valuation)', pct(a.capRate), src('capRate', 'default'), DEFAULTS.incomeCapRate.note);
 
   const unitRows = Array.from({ length: units }, () => ({ beds: rent?.beds ?? 0, baths: 1, sqft: 0, currentRent: rentPerUnit, marketRent: rentPerUnit }));

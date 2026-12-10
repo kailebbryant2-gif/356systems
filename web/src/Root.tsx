@@ -31,13 +31,13 @@ function Home({ go }: { go: (r: Route) => void }) {
         <h1>
           Find it. Run it. <span className="hl">Offer with confidence.</span>
         </h1>
-        <p>Search for multifamily buildings that aren’t on the market, then underwrite any deal down to the offer.</p>
+        <p>Search for single-family homes and multifamily buildings that aren’t on the market, then underwrite any deal down to the offer.</p>
       </section>
       <div className="choices">
         <button className="choice card" onClick={() => go('find')}>
           <span className="choice-icon"><IconSearch /></span>
           <span className="choice-title">Find</span>
-          <span className="choice-text">Search 2–4 unit and 5+ unit buildings by area, ranked by prospecting indicators like long ownership and absentee owners. Save deals to your pipeline.</span>
+          <span className="choice-text">Search single-family homes and multifamily buildings by area, ranked by prospecting indicators like long ownership and absentee owners. Save deals to your pipeline.</span>
           <span className="choice-go">Find deals <IconArrow /></span>
         </button>
         <button className="choice card" onClick={() => go('analyze')}>
