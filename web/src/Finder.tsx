@@ -80,6 +80,20 @@ const typeLabel = (p: FinderProperty) => {
   return p.propertyType === 'Multi-Family' ? 'Small multifamily' : p.propertyType === 'Apartment' ? 'Multifamily' : p.propertyType || '—';
 };
 
+/** Google Maps Street View at the property (a plain link: no key, no cost). Falls back to the address. */
+const streetViewUrl = (p: FinderProperty) =>
+  p.lat !== null && p.lon !== null
+    ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lon}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}`;
+
+function StreetViewLink({ p }: { p: FinderProperty }) {
+  return (
+    <a className="btn-ghost" href={streetViewUrl(p)} target="_blank" rel="noopener noreferrer">
+      View on Street View
+    </a>
+  );
+}
+
 const LISTING_LABEL: Record<FinderProperty['listing']['status'], string> = {
   active: 'Listed for sale',
   'previously-listed': 'Previously listed',
@@ -398,6 +412,7 @@ function PropertyCard({ p, saved, onSave, onOffer }: { p: FinderProperty; saved:
         <button className="btn btn-sm" onClick={onOffer}>Analyze deal <IconArrow /></button>
         <button className="btn-ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>{open ? 'Hide details' : 'Property details'}</button>
         <button className={`btn-ghost ${saved ? 'saved' : ''}`} onClick={onSave} disabled={saved}>{saved ? 'Saved ✓' : 'Save deal'}</button>
+        <StreetViewLink p={p} />
       </div>
       {open && <PropertyDetails p={p} />}
     </article>
@@ -589,6 +604,7 @@ function OfferPanel({ p, onClose, onSave, onAnalyze }: { p: FinderProperty; onCl
             <div className="eyebrow eyebrow-sm">Off-market offer</div>
             <h2>{p.street}</h2>
             <p className="muted">{titleCase(p.city)}, {p.state} {p.zip} · {typeLabel(p)}</p>
+            <a className="sv-link" href={streetViewUrl(p)} target="_blank" rel="noopener noreferrer">View on Street View ↗</a>
           </div>
           <button className="x" onClick={onClose} aria-label="Close">×</button>
         </div>
@@ -797,6 +813,7 @@ function Pipeline({ pipe, onOffer }: { pipe: ReturnType<typeof usePipeline>; onO
           <textarea className="input input-plain notes-input" rows={3} value={d.notes} onChange={(e) => pipe.update(d.id, { notes: e.target.value.slice(0, 5000) })} />
           <div className="prop-actions">
             <button className="btn btn-sm" onClick={() => onOffer(d.property)}>Analyze deal <IconArrow /></button>
+            <StreetViewLink p={d.property} />
             <button className="btn-ghost danger" onClick={() => confirm('Remove this deal from your pipeline?') && pipe.remove(d.id)}>Remove</button>
             <span className="fine">Updated {new Date(d.updatedAt).toLocaleDateString('en-US')}</span>
           </div>
