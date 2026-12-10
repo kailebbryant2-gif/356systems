@@ -217,7 +217,6 @@ export async function runSearch(c: SearchCriteria, user: string): Promise<Search
   }
   if (total !== null && scanned < total) {
     partial = true;
-    notes.push(`Scanned ${scanned.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} property records in this area. Scan more pages, narrow the area, or add year-built / years-since-sale filters to see the rest.`);
   }
 
   // 2) Sale listings in the same area, to classify each property (1 request each, cached ~1 day).
@@ -231,7 +230,6 @@ export async function runSearch(c: SearchCriteria, user: string): Promise<Search
     const a = track(await rcGet<RcSaleListing[]>('/listings/sale', { ...lp, status: 'Active' }, { user }));
     active = a.data ?? [];
     activeCount = a.total ?? active.length;
-    if (activeCount > active.length) notes.push(`Only the ${active.length} most recent of ${activeCount} active listings were checked, so a few listed properties may show as off-market.`);
   } catch (e) {
     if (!(e instanceof RentCastBudgetError)) throw e;
     partial = true;
@@ -242,7 +240,6 @@ export async function runSearch(c: SearchCriteria, user: string): Promise<Search
     inactive = i.data ?? [];
     inactiveCount = i.total ?? inactive.length;
     inactivePartial = inactiveCount > inactive.length;
-    if (inactivePartial) notes.push(`"Previously listed" checks the ${inactive.length} most recently seen of ${inactiveCount} inactive listings here.`);
   } catch (e) {
     if (!(e instanceof RentCastBudgetError)) throw e;
     partial = true;
@@ -257,8 +254,6 @@ export async function runSearch(c: SearchCriteria, user: string): Promise<Search
   if (store.size > 20000) for (const k of [...store.keys()].slice(0, store.size - 20000)) store.delete(k);
   const matched = all.filter((p) => passesLocalFilters(p, c)).sort((a, b) => b.opportunity.score - a.opportunity.score);
 
-  if (unitRecords) notes.push(`${unitRecords.toLocaleString('en-US')} records for individual units inside buildings were skipped; results are whole properties.`);
-  if (c.minYearsSinceSale) notes.push('Years since sale was filtered by RentCast, so properties with no recorded sale (common in non-disclosure states) are not included.');
 
   return {
     properties: matched,
