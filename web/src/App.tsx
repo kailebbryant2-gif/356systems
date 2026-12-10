@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { Analysis } from '../../shared/resolve';
 import type { Source } from '../../shared/engine/types';
 import { money, pct, ratio } from './format';
+import { clientId } from './client';
 
 const SOURCE_LABEL: Record<Source, string> = {
   user: 'You',
@@ -11,27 +12,27 @@ const SOURCE_LABEL: Record<Source, string> = {
   default: 'Assumption',
 };
 
-function Tag({ source }: { source: Source }) {
+export function Tag({ source }: { source: Source }) {
   return <span className={`tag tag-${source}`}>{SOURCE_LABEL[source]}</span>;
 }
 
 // ---------------- Icons ----------------
 
-const Icon = ({ d, size = 18 }: { d: ReactNode; size?: number }) => (
+export const Icon = ({ d, size = 18 }: { d: ReactNode; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     {d}
   </svg>
 );
-const IconBed = () => <Icon d={<><path d="M3 18V7" /><path d="M3 14h18v4" /><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5" /><circle cx="7" cy="11" r="1.6" /></>} />;
-const IconPin = () => <Icon d={<><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>} />;
-const IconDollar = () => <Icon d={<><path d="M12 3v18" /><path d="M16.5 7.5c-.8-1.3-2.4-2-4.5-2-2.6 0-4 1.3-4 3s1.6 2.5 4 3 4 1.4 4 3.2-1.5 3.3-4.2 3.3c-2 0-3.7-.8-4.6-2.2" /></>} />;
-const IconArrow = () => <Icon d={<><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></>} />;
-const IconCheck = () => <Icon size={16} d={<path d="M5 12.5l4.5 4.5L19 7.5" />} />;
-const IconTag = () => <Icon d={<><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.3" /></>} />;
-const IconHome = () => <Icon d={<><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></>} />;
-const IconBank = () => <Icon d={<><path d="M3 9l9-5 9 5" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8" /><path d="M3 20h18" /></>} />;
+export const IconBed = () => <Icon d={<><path d="M3 18V7" /><path d="M3 14h18v4" /><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5" /><circle cx="7" cy="11" r="1.6" /></>} />;
+export const IconPin = () => <Icon d={<><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>} />;
+export const IconDollar = () => <Icon d={<><path d="M12 3v18" /><path d="M16.5 7.5c-.8-1.3-2.4-2-4.5-2-2.6 0-4 1.3-4 3s1.6 2.5 4 3 4 1.4 4 3.2-1.5 3.3-4.2 3.3c-2 0-3.7-.8-4.6-2.2" /></>} />;
+export const IconArrow = () => <Icon d={<><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></>} />;
+export const IconCheck = () => <Icon size={16} d={<path d="M5 12.5l4.5 4.5L19 7.5" />} />;
+export const IconTag = () => <Icon d={<><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.3" /></>} />;
+export const IconHome = () => <Icon d={<><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /><path d="M10 20v-5h4v5" /></>} />;
+export const IconBank = () => <Icon d={<><path d="M3 9l9-5 9 5" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8" /><path d="M3 20h18" /></>} />;
 
-const ARROW_LOGO = (
+export const ARROW_LOGO = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M4 17l6-6 4 4 6-7" />
     <path d="M15 8h5v5" />
@@ -40,7 +41,7 @@ const ARROW_LOGO = (
 
 // ---------------- Form ----------------
 
-function AddressInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function AddressInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [items, setItems] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -634,7 +635,16 @@ function Assumptions({ a }: { a: Analysis }) {
 
 const STEPS = ['Finding the property', 'Pulling nearby sales', 'Estimating ARV', 'Pulling taxes & rents', 'Running the numbers'];
 
-export function App() {
+export interface AnalyzePrefill {
+  key: number;
+  address: string;
+  allIn: number;
+  beds: number | null;
+  units: number | null;
+}
+
+/** The deal analyzer (unchanged). A prefill from the finder fills the form and runs it once. */
+export function AnalyzePage({ prefill }: { prefill?: AnalyzePrefill | null }) {
   const [address, setAddress] = useState('');
   const [allIn, setAllIn] = useState('');
   const [beds, setBeds] = useState('');
@@ -651,6 +661,28 @@ export function App() {
     return () => window.clearInterval(t);
   }, [loading]);
 
+  // Unit count from the finder's property record, sent only while the address is unchanged.
+  const [units, setUnits] = useState<number | null>(null);
+  const unitsFor = useRef('');
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!prefill) return;
+    setAddress(prefill.address);
+    setAllIn(prefill.allIn.toLocaleString('en-US'));
+    setBeds(prefill.beds ? String(prefill.beds) : '');
+    setUnits(prefill.units);
+    unitsFor.current = prefill.address;
+    autoRun.current = prefill.key;
+  }, [prefill?.key]);
+  // Run once the prefilled values are in state (not before, or the form would submit stale values).
+  const autoRun = useRef<number | null>(null);
+  useEffect(() => {
+    if (prefill && autoRun.current === prefill.key && address === prefill.address) {
+      autoRun.current = null;
+      formRef.current?.requestSubmit();
+    }
+  }, [address, allIn, beds, units]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -662,8 +694,8 @@ export function App() {
     try {
       const r = await fetch('/api/analyze', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ address, allInCost: v, beds: Number(beds) || undefined }),
+        headers: { 'content-type': 'application/json', 'x-dealwise-client': clientId() },
+        body: JSON.stringify({ address, allInCost: v, beds: Number(beds) || undefined, units: units && address === unitsFor.current ? units : undefined }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.ref ? `${d.error} (ref ${d.ref})` : d.error);
@@ -677,16 +709,6 @@ export function App() {
   };
 
   return (
-    <div className="shell">
-      <div className="glow" aria-hidden />
-      <div className="page">
-        <header className="top">
-          <div className="logo">
-            <span className="logo-mark">{ARROW_LOGO}</span> Dealwise
-          </div>
-          <div className="by">by Multifamily Methods</div>
-        </header>
-
         <main>
           <section className="hero">
             <div className="eyebrow">
@@ -698,7 +720,7 @@ export function App() {
             <p>Enter the address and your all-in cost. Get the ARV from nearby sales, the 75% check, and the rent, expenses, mortgage and cash flow.</p>
           </section>
 
-          <form className="card form" onSubmit={submit} noValidate>
+          <form className="card form" onSubmit={submit} noValidate ref={formRef}>
             <label htmlFor="address">Property address</label>
             <AddressInput value={address} onChange={setAddress} />
             <label htmlFor="allin">
@@ -787,7 +809,5 @@ export function App() {
             </div>
           )}
         </main>
-      </div>
-    </div>
   );
 }

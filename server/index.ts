@@ -11,6 +11,12 @@ import { effectiveTaxRate } from '../shared/sources/taxes';
 import { bedsFromArea, resolve } from '../shared/resolve';
 import { localRent } from '../shared/rents';
 import { countyArv, findCountyParcel, suggestCountyAddresses } from '../shared/sources/stlCounty';
+import { valueEstimate } from '../shared/sources/rentcast';
+import { STATE_EFFECTIVE_RATE } from '../shared/sources/taxes';
+import { RentCastBudgetError, RentCastError, remainingBudget } from '../shared/sources/rentcastClient';
+import { parseCriteria, runSearch, storedProperty, MAX_PAGES } from '../shared/finder/search';
+import { defaultAssumptions, mergeAssumptions, underwrite } from '../shared/finder/underwrite';
+import type { FinderProperty } from '../shared/finder/property';
 
 const app = express();
 app.disable('x-powered-by');
@@ -18,9 +24,99 @@ app.use(express.json({ limit: '10kb' }));
 
 const withTimeout = (ms: number) => AbortSignal.timeout(ms);
 
+/** Who is asking, for per-user RentCast limits: the browser's anonymous id, else the IP. */
+const clientId = (req: express.Request) => {
+  const h = String(req.get('x-dealwise-client') ?? '');
+  return /^[a-z0-9-]{8,64}$/i.test(h) ? `c:${h}` : `ip:${req.ip ?? 'unknown'}`;
+};
+
+// Inbound rate limit for the finder (per client, per minute), on top of the RentCast budget.
+const hits = new Map<string, { minute: number; n: number }>();
+const finderLimit = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const key = clientId(req);
+  const minute = Math.floor(Date.now() / 60000);
+  const h = hits.get(key);
+  if (!h || h.minute !== minute) hits.set(key, { minute, n: 1 });
+  else if (++h.n > 30) return res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
+  if (hits.size > 5000) hits.clear();
+  next();
+};
+app.use('/api/finder', finderLimit);
+
 // How many RentCast calls this server has used this month (resets on restart).
 app.get('/api/status', (_req, res) => {
   res.json({ rentcast: rentcastEnabled() ? rentcastUsage() : 'off (set RENTCAST_API_KEY)' });
+});
+
+// ---- Off-market deal finder ----
+
+app.get('/api/finder/config', (req, res) => {
+  res.json({ enabled: rentcastEnabled(), maxPages: MAX_PAGES, budget: remainingBudget(clientId(req)) });
+});
+
+app.post('/api/finder/search', async (req, res) => {
+  const ref = randomUUID().slice(0, 8);
+  if (!rentcastEnabled()) return res.status(503).json({ error: 'The deal finder isn’t set up on this server yet.', ref });
+  let c;
+  try {
+    c = parseCriteria(req.body);
+  } catch (e) {
+    return res.status(400).json({ error: (e as Error).message, ref });
+  }
+  try {
+    res.json(await runSearch(c, clientId(req)));
+  } catch (e) {
+    if (e instanceof RentCastBudgetError) return res.status(429).json({ error: e.message, ref });
+    console.error(`[${ref}]`, e);
+    const msg = e instanceof RentCastError && e.status === 400 ? 'The property data service didn’t accept that search. Check the city spelling and state.' : 'The property data service didn’t respond. Try again in a minute.';
+    res.status(502).json({ error: msg, ref });
+  }
+});
+
+app.get('/api/finder/property/:id', (req, res) => {
+  const p = storedProperty(String(req.params.id));
+  if (!p) return res.status(404).json({ error: 'Run the search again to load this property.' });
+  res.json(p);
+});
+
+/** Off-market offer: enriches ONE property with a value and rent estimate (cached), only on request. */
+app.post('/api/finder/underwrite', async (req, res) => {
+  const ref = randomUUID().slice(0, 8);
+  const user = clientId(req);
+  const id = String(req.body?.id ?? '');
+  // The server's copy is preferred; the browser's saved copy covers a restart (Render resets memory).
+  const snap = req.body?.property as FinderProperty | undefined;
+  const p: FinderProperty | null = storedProperty(id) ?? (snap && typeof snap.address === 'string' && snap.id === id ? snap : null);
+  if (!p) return res.status(404).json({ error: 'Run the search again to load this property.', ref });
+  const { a, userKeys } = mergeAssumptions(defaultAssumptions(p), req.body?.assumptions);
+  const notes: string[] = [];
+  const signal = withTimeout(15000);
+  const units = a.units ?? 1;
+  const sqftPerUnit = p.sqft && units ? p.sqft / units : null;
+  // Record bedrooms below one per unit are a data gap (common for multifamily), so fall back to size.
+  const bedsPerUnit = p.beds && p.beds >= units ? p.beds / units : sqftPerUnit ? bedsFromArea(sqftPerUnit) : 2;
+  const [value, rent] = await Promise.all([
+    valueEstimate(p.address, p.propertyType || null, user, signal).catch((e) => {
+      notes.push(e instanceof RentCastBudgetError ? `Value estimate skipped: ${e.message}` : 'The value estimate was unavailable.');
+      return null;
+    }),
+    a.rentPerUnit
+      ? Promise.resolve(null)
+      : rentEstimate(p.address, { units, bedsPerUnit, sqftPerUnit }, signal, user).then((r) => {
+          if (!r) notes.push('No rent estimate was available for this address.');
+          return r;
+        }),
+  ]);
+  const fallbackRate = STATE_EFFECTIVE_RATE[p.state];
+  const result = underwrite({
+    property: p,
+    assumptions: a,
+    userKeys,
+    rent,
+    value,
+    taxRateFallback: fallbackRate ? { rate: fallbackRate, note: `No tax bill on record; ${(fallbackRate * 100).toFixed(2)}% of price (${p.state} statewide average) assumed.` } : null,
+  });
+  res.json({ property: p, underwriting: result, rent, value, notes, budget: remainingBudget(user), ref });
 });
 
 app.get('/api/suggest', async (req, res) => {
@@ -105,6 +201,7 @@ app.post('/api/analyze', async (req, res) => {
       geo.matchedAddress,
       { units: recordUnits, bedsPerUnit, sqftPerUnit: area ? area / recordUnits : null, bedsEntered: !!overrides.beds },
       withTimeout(10000),
+      clientId(req),
     ).catch(() => null);
     res.json(resolve({ inputAddress: address, geo, allInCost, listing: null, fmr, fmrError, taxRate, parcel: parcel ?? countyUnits, arv, arvNote, localRent: rent, buildingArea, overrides, marketRent }));
   } catch (e) {
