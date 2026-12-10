@@ -504,3 +504,4 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 a.btn-ghost { text-decoration: none; display: inline-flex; align-items: center; }
 .sv-link { display: inline-block; margin-top: 4px; font-size: 13.5px; font-weight: 600; color: var(--accent); text-decoration: none; }
 .sv-link:hover { text-decoration: underline; }
+.sv-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }

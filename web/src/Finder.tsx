@@ -86,11 +86,20 @@ const streetViewUrl = (p: FinderProperty) =>
     ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lon}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}`;
 
+/** Zillow's address search: opens the property's page (photos, past listings) when Zillow has it. */
+const zillowUrl = (p: FinderProperty) =>
+  `https://www.zillow.com/homes/${encodeURIComponent(p.address.replace(/[,#]/g, ' ').trim().replace(/\s+/g, '-'))}_rb/`;
+
 function StreetViewLink({ p }: { p: FinderProperty }) {
   return (
-    <a className="btn-ghost" href={streetViewUrl(p)} target="_blank" rel="noopener noreferrer">
-      View on Street View
-    </a>
+    <>
+      <a className="btn-ghost" href={zillowUrl(p)} target="_blank" rel="noopener noreferrer">
+        See pictures
+      </a>
+      <a className="btn-ghost" href={streetViewUrl(p)} target="_blank" rel="noopener noreferrer">
+        View on Street View
+      </a>
+    </>
   );
 }
 
@@ -604,7 +613,10 @@ function OfferPanel({ p, onClose, onSave, onAnalyze }: { p: FinderProperty; onCl
             <div className="eyebrow eyebrow-sm">Off-market offer</div>
             <h2>{p.street}</h2>
             <p className="muted">{titleCase(p.city)}, {p.state} {p.zip} · {typeLabel(p)}</p>
-            <a className="sv-link" href={streetViewUrl(p)} target="_blank" rel="noopener noreferrer">View on Street View ↗</a>
+            <div className="sv-links">
+              <a className="sv-link" href={zillowUrl(p)} target="_blank" rel="noopener noreferrer">See pictures ↗</a>
+              <a className="sv-link" href={streetViewUrl(p)} target="_blank" rel="noopener noreferrer">View on Street View ↗</a>
+            </div>
           </div>
           <button className="x" onClick={onClose} aria-label="Close">×</button>
         </div>
