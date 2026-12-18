@@ -21,9 +21,7 @@ Dealwise server on Render for searches and analysis; the RentCast key stays on t
 3. **Request limits for review.** The reviewer will run searches. Make sure the RentCast plan and
    `RENTCAST_MONTHLY_LIMIT` / `RENTCAST_USER_DAILY_LIMIT` leave room (e.g. a daily limit of 30+),
    or the reviewer may hit “limit reached”.
-4. **Support email.** Replace the highlighted placeholder in `web/public/privacy.html` and
-   `web/public/support.html`.
-5. **RentCast terms.** Confirm your RentCast plan allows showing its data in a distributed app.
+4. **RentCast terms.** Confirm your RentCast plan allows showing its data in a distributed app.
 
 ## Accounts
 

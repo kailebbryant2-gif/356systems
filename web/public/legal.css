@@ -10,4 +10,3 @@ p, li { color: #2c3b4c; }
 .muted { color: var(--muted); font-size: 13.5px; }
 a { color: var(--accent); }
 ul { padding-left: 20px; }
-.todo { background: #fffaeb; border: 1px dashed #e8c96b; border-radius: 8px; padding: 2px 6px; }
