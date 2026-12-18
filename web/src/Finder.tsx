@@ -10,6 +10,7 @@ import { money, pct, ratio } from './format';
 // ---------------- API ----------------
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
+  if (!navigator.onLine) throw new Error('You’re offline. Connect to the internet to search or analyze. Your saved pipeline still works.');
   const r = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'content-type': 'application/json', 'x-dealwise-client': clientId() },
@@ -773,7 +774,7 @@ function Pipeline({ pipe, onOffer }: { pipe: ReturnType<typeof usePipeline>; onO
     return (
       <section className="card empty">
         <h3>No saved deals yet</h3>
-        <p className="muted">Save properties from your search results to track them from first look to close. Your pipeline is stored in this browser.</p>
+        <p className="muted">Save properties from your search results to track them from first look to close. Your pipeline is saved on this device.</p>
       </section>
     );
   return (
@@ -837,9 +838,8 @@ function Pipeline({ pipe, onOffer }: { pipe: ReturnType<typeof usePipeline>; onO
 
 // ---------------- Page ----------------
 
-export function FinderPage({ onAnalyze }: { onAnalyze: (x: Omit<AnalyzePrefill, 'key'>) => void }) {
+export function FinderPage({ onAnalyze, view, onView }: { onAnalyze: (x: Omit<AnalyzePrefill, 'key'>) => void; view: 'search' | 'pipeline'; onView: (v: 'search' | 'pipeline') => void }) {
   const [cfg, setCfg] = useState<FinderConfig | null>(null);
-  const [view, setView] = useState<'search' | 'pipeline'>('search');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [results, setResults] = useState<{ properties: FinderProperty[]; meta: SearchMeta } | null>(null);
@@ -894,8 +894,8 @@ export function FinderPage({ onAnalyze }: { onAnalyze: (x: Omit<AnalyzePrefill, 
       </section>
 
       <div className="seg seg-full subtabs">
-        <button className={view === 'search' ? 'on' : ''} onClick={() => setView('search')}>Search</button>
-        <button className={view === 'pipeline' ? 'on' : ''} onClick={() => setView('pipeline')}>Pipeline {pipe.deals.length > 0 && <span className="count">{pipe.deals.length}</span>}</button>
+        <button className={view === 'search' ? 'on' : ''} onClick={() => onView('search')}>Search</button>
+        <button className={view === 'pipeline' ? 'on' : ''} onClick={() => onView('pipeline')}>Pipeline {pipe.deals.length > 0 && <span className="count">{pipe.deals.length}</span>}</button>
       </div>
 
       {view === 'search' && (

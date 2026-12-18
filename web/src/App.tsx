@@ -702,7 +702,7 @@ export function AnalyzePage({ prefill }: { prefill?: AnalyzePrefill | null }) {
       setResult(d);
       window.setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (err: any) {
-      setError(err?.message ?? 'Something went wrong. Please try again.');
+      setError(!navigator.onLine ? 'You’re offline. Connect to the internet to analyze a property.' : (err?.message ?? 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
