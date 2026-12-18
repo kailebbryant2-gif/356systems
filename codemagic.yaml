@@ -18,7 +18,7 @@ workflows:
       node: 24
       xcode: latest
       vars:
-        VITE_API_BASE: https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com
+        VITE_API_BASE: https://dealwise-q8s0.onrender.com
     triggering:
       events:
         - tag # build when a git tag like ios-1.0.0 is pushed

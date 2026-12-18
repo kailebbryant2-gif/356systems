@@ -40,7 +40,7 @@ Capacitor 9’s command-line tool needs **Node 24**.
 2. App Store Connect → Users and Access → Integrations → App Store Connect API: create a key
    with the App Manager role. In Codemagic: Team settings → Integrations → Developer Portal,
    add the key and name it `Dealwise ASC`.
-3. Set `VITE_API_BASE` in `codemagic.yaml`.
+3. `VITE_API_BASE` in `codemagic.yaml` is already set to the Render URL.
 4. Push a tag such as `ios-1.0.0` (or start the build from Codemagic). The build is uploaded to
    TestFlight automatically.
 
