@@ -64,9 +64,15 @@ testers need no review; external testers get a short review). TestFlight builds 
 
 ## Distribution: unlisted (recommended for students)
 
-An unlisted app is reviewed like any other but doesn’t appear in search or charts; only people with
-the link can install it. Submit the app for review first, then request unlisted distribution through
-Apple’s unlisted app request form (linked from App Store Connect help, “Unlisted app distribution”).
+Dealwise will be **unlisted**: reviewed like any other app, but it doesn’t appear in App Store search,
+charts or categories. Only people with the direct link can install it.
+
+1. In App Store Connect, on the version’s page under **App Store Version Release**, choose
+   **Manually release this version**, so an approved build never goes public by itself.
+2. Submit the build for App Review.
+3. Request unlisted distribution: https://developer.apple.com/support/unlisted-app-distribution/
+   (needs the app’s Apple ID, the number shown under App Information in App Store Connect).
+4. When Apple confirms the app is unlisted, release the version and share the App Store link with students.
 
 ## Store listing
 
