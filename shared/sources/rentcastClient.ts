@@ -21,6 +21,8 @@ import path from 'node:path';
  *   RENTCAST_TTL_LISTINGS_HOURS    sale listings cache (default 24)
  *   RENTCAST_TTL_AVM_HOURS         value and rent estimates cache (default 720 = 30 days)
  *   DEALWISE_DATA_DIR            where the cache and usage files live (default ./.data)
+ *   RENTCAST_CACHE_MAX_MB        memory the cache may use before dropping the least recently
+ *                                used responses (default 40)
  */
 
 export const RENTCAST_BASE = 'https://api.rentcast.io/v1';
@@ -55,6 +57,7 @@ export const rentcastConfig = () => ({
     '/avm/rent/long-term': num(process.env.RENTCAST_TTL_AVM_HOURS, 720) * 3600e3,
   } as Record<RentcastPath, number>,
   dataDir: process.env.DEALWISE_DATA_DIR || path.resolve('.data'),
+  maxCacheBytes: Math.max(1, num(process.env.RENTCAST_CACHE_MAX_MB, 40)) * 1024 * 1024,
 });
 
 interface CacheEntry {
@@ -62,6 +65,8 @@ interface CacheEntry {
   status: number; // 200, or 404 = RentCast has nothing for this query
   total: number | null; // X-Total-Count when requested
   data: unknown;
+  /** Approximate size (JSON characters), for the cache's memory cap. */
+  bytes?: number;
 }
 interface Usage {
   month: string; // YYYY-MM
@@ -78,6 +83,18 @@ let usage: Usage = blankUsage();
 let loaded = false;
 let saveTimer: NodeJS.Timeout | null = null;
 const MAX_CACHE_ENTRIES = 3000;
+let cacheBytes = 0;
+const sizeOf = (e: CacheEntry) => (e.bytes ??= JSON.stringify(e.data ?? null).length + 64);
+
+/** Drop least recently used responses until the cache is under both the entry and memory caps. */
+function enforceCacheLimits() {
+  const max = rentcastConfig().maxCacheBytes;
+  while (cache.size > 0 && (cache.size > MAX_CACHE_ENTRIES || cacheBytes > max)) {
+    const k = cache.keys().next().value!;
+    cacheBytes -= sizeOf(cache.get(k)!);
+    cache.delete(k);
+  }
+}
 
 function blankUsage(): Usage {
   const now = new Date().toISOString();
@@ -100,7 +117,11 @@ function load() {
     /* first run */
   }
   try {
-    cache = new Map(Object.entries(JSON.parse(readFileSync(f.cache, 'utf8')) as Record<string, CacheEntry>));
+    // Oldest first, so the least recently fetched responses are dropped first.
+    const entries = Object.entries(JSON.parse(readFileSync(f.cache, 'utf8')) as Record<string, CacheEntry>).sort((a, b) => a[1].at - b[1].at);
+    cache = new Map(entries);
+    cacheBytes = entries.reduce((n, [, e]) => n + sizeOf(e), 0);
+    enforceCacheLimits();
   } catch {
     /* first run */
   }
@@ -158,6 +179,7 @@ export function usageSnapshot() {
     byEndpoint: usage.byEndpoint,
     usersToday: Object.keys(usage.byUserToday).length,
     cachedResponses: cache.size,
+    cacheMb: Math.round((cacheBytes / 1024 / 1024) * 10) / 10,
   };
 }
 
@@ -207,6 +229,9 @@ export async function rcGet<T>(
   const ck = opts.cacheKey ?? cacheKeyFor(p, params);
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < cfg.ttlMs[p]) {
+    // Mark as recently used.
+    cache.delete(ck);
+    cache.set(ck, hit);
     return { data: hit.status === 200 ? (hit.data as T) : null, total: hit.total, fromCache: true, fetchedAt: new Date(hit.at).toISOString() };
   }
 
@@ -271,9 +296,12 @@ export async function rcGet<T>(
 }
 
 function remember(k: string, e: CacheEntry) {
+  const old = cache.get(k);
+  if (old) cacheBytes -= sizeOf(old);
   cache.delete(k);
   cache.set(k, e);
-  while (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+  cacheBytes += sizeOf(e);
+  enforceCacheLimits();
   scheduleSave();
 }
 
@@ -287,6 +315,7 @@ export function rcPeek<T>(cacheKey: string): T | null {
 /** Tests only. */
 export function __resetRentcastForTests() {
   cache = new Map();
+  cacheBytes = 0;
   usage = blankUsage();
   loaded = true;
 }

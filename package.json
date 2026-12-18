@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
+    "start": "NODE_ENV=production NODE_OPTIONS=--max-old-space-size=320 tsx server/index.ts",
     "test": "vitest run",
     "update-data": "python3 scripts/build-stl-data.py",
     "typecheck": "tsc --noEmit",

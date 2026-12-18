@@ -164,6 +164,7 @@ export function passesLocalFilters(p: FinderProperty, c: SearchCriteria): boolea
 
 /** Shared, deduplicated store of buildings seen in searches, so a details or analysis view needs no new request. */
 const store = new Map<string, FinderProperty>();
+const STORE_MAX = 5000;
 export const storedProperty = (id: string) => store.get(id) ?? null;
 
 export async function runSearch(c: SearchCriteria, user: string): Promise<SearchResult> {
@@ -250,8 +251,12 @@ export async function runSearch(c: SearchCriteria, user: string): Promise<Search
   const cfg = scoringConfig();
   const idx = { active: indexListings(active), inactive: inactive ? indexListings(inactive) : null };
   const all = [...records.values()].map((r) => toFinderProperty(r, idx, cfg));
-  for (const p of all) store.set(p.id, p);
-  if (store.size > 20000) for (const k of [...store.keys()].slice(0, store.size - 20000)) store.delete(k);
+  for (const p of all) {
+    store.delete(p.id); // re-insert so recently seen properties are kept longest
+    store.set(p.id, p);
+  }
+  // Bounded so memory stays flat; the browser sends its own copy if a property has been dropped.
+  if (store.size > STORE_MAX) for (const k of [...store.keys()].slice(0, store.size - STORE_MAX)) store.delete(k);
   const matched = all.filter((p) => passesLocalFilters(p, c)).sort((a, b) => b.opportunity.score - a.opportunity.score);
 
 
