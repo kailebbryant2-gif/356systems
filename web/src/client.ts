@@ -1,3 +1,5 @@
+import { persist } from './native';
+
 /** Anonymous per-browser id, used only for per-user request limits on the server. */
 export function clientId(): string {
   try {
@@ -5,6 +7,7 @@ export function clientId(): string {
     if (!id) {
       id = crypto.randomUUID();
       localStorage.setItem('dealwise.client', id);
+      persist('dealwise.client', id);
     }
     return id;
   } catch {
@@ -23,7 +26,9 @@ export function loadJson<T>(key: string, fallback: T): T {
 
 export function saveJson(key: string, v: unknown) {
   try {
-    localStorage.setItem(key, JSON.stringify(v));
+    const s = JSON.stringify(v);
+    localStorage.setItem(key, s);
+    persist(key, s);
   } catch {
     /* storage full or blocked */
   }

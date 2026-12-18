@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ARROW_LOGO, AnalyzePage, IconArrow, type AnalyzePrefill } from './App';
 import { FinderPage } from './Finder';
+import { apiUrl, isNative } from './native';
 
 type Route = 'home' | 'find' | 'pipeline' | 'analyze';
 const routeFromHash = (): Route => {
@@ -30,7 +31,7 @@ function InstallApp() {
       window.removeEventListener('appinstalled', onInstalled);
     };
   }, []);
-  if (installed || (!prompt && !isIos())) return null;
+  if (isNative || installed || (!prompt && !isIos())) return null;
   return (
     <div className="install">
       <button
@@ -123,6 +124,11 @@ function Home({ go }: { go: (r: Route) => void }) {
         </button>
       </div>
       <InstallApp />
+      <p className="legal-links">
+        <a href={apiUrl('/privacy.html')} target="_blank" rel="noopener noreferrer">Privacy</a>
+        <span aria-hidden>·</span>
+        <a href={apiUrl('/support.html')} target="_blank" rel="noopener noreferrer">Support</a>
+      </p>
     </main>
   );
 }

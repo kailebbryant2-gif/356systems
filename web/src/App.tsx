@@ -3,6 +3,7 @@ import type { Analysis } from '../../shared/resolve';
 import type { Source } from '../../shared/engine/types';
 import { money, pct, ratio } from './format';
 import { clientId } from './client';
+import { apiUrl } from './native';
 
 const SOURCE_LABEL: Record<Source, string> = {
   user: 'You',
@@ -58,7 +59,7 @@ export function AddressInput({ value, onChange }: { value: string; onChange: (v:
     const ctrl = new AbortController();
     timer.current = window.setTimeout(async () => {
       try {
-        const r = await fetch(`/api/suggest?q=${encodeURIComponent(value)}`, { signal: ctrl.signal });
+        const r = await fetch(apiUrl(`/api/suggest?q=${encodeURIComponent(value)}`), { signal: ctrl.signal });
         const d = await r.json();
         setItems((d.suggestions ?? []).map((s: { label: string }) => s.label));
         // Only open if the user is still in the field (a late response mustn't cover the results).
@@ -692,7 +693,7 @@ export function AnalyzePage({ prefill }: { prefill?: AnalyzePrefill | null }) {
     setLoading(true);
     setResult(null);
     try {
-      const r = await fetch('/api/analyze', {
+      const r = await fetch(apiUrl('/api/analyze'), {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-dealwise-client': clientId() },
         body: JSON.stringify({ address, allInCost: v, beds: Number(beds) || undefined, units: units && address === unitsFor.current ? units : undefined }),

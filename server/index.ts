@@ -22,6 +22,22 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
 
+// The iOS/Android app loads its pages from inside the app (these origins), not from this server,
+// so allow it to call the API. Browsers on any other site still can't.
+const APP_ORIGINS = new Set(['capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost']);
+app.use('/api', (req, res, next) => {
+  const origin = req.get('origin');
+  if (origin && APP_ORIGINS.has(origin)) {
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Vary', 'Origin');
+    res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'content-type, x-dealwise-client');
+    res.set('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(origin && APP_ORIGINS.has(origin) ? 204 : 403);
+  next();
+});
+
 const withTimeout = (ms: number) => AbortSignal.timeout(ms);
 
 /** Who is asking, for per-user RentCast limits: the browser's anonymous id, else the IP. */

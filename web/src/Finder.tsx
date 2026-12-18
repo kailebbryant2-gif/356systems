@@ -5,13 +5,14 @@ import type { Underwriting } from '../../shared/finder/underwrite';
 import type { RentEstimate, ValueEstimate } from '../../shared/sources/rentcast';
 import { IconArrow, IconPin, Tag, type AnalyzePrefill } from './App';
 import { clientId, loadJson, saveJson } from './client';
+import { apiUrl, shareText, syncReminders } from './native';
 import { money, pct, ratio } from './format';
 
 // ---------------- API ----------------
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
   if (!navigator.onLine) throw new Error('You’re offline. Connect to the internet to search or analyze. Your saved pipeline still works.');
-  const r = await fetch(path, {
+  const r = await fetch(apiUrl(path), {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'content-type': 'application/json', 'x-dealwise-client': clientId() },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -50,6 +51,18 @@ const PIPE_KEY = 'dealwise.pipeline.v1';
 function usePipeline() {
   const [deals, setDeals] = useState<SavedDeal[]>(() => loadJson<SavedDeal[]>(PIPE_KEY, []));
   useEffect(() => saveJson(PIPE_KEY, deals), [deals]);
+  // App: a reminder notification on each follow-up date (skips Passed / Acquired deals).
+  const remindKey = deals.map((d) => `${d.id}|${d.followUp}|${d.stage}`).join(',');
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      syncReminders(
+        deals
+          .filter((d) => d.followUp && d.stage !== 'Passed' && d.stage !== 'Acquired')
+          .map((d) => ({ dealId: d.id, date: d.followUp, title: `Follow up: ${d.property.street}`, body: `${d.stage}${d.contact.name ? ` · ${d.contact.name}` : ''}${d.contact.phone ? ` · ${d.contact.phone}` : ''}` })),
+      );
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [remindKey]);
   const save = (p: FinderProperty, mao: number | null = null) =>
     setDeals((ds) => {
       const now = new Date().toISOString();
@@ -101,6 +114,30 @@ function StreetViewLink({ p }: { p: FinderProperty }) {
         View on Street View
       </a>
     </>
+  );
+}
+
+/** Share a deal (native share sheet in the app; share sheet or clipboard on the web). */
+function ShareButton({ p, mao, offer }: { p: FinderProperty; mao?: number | null; offer?: string }) {
+  const [msg, setMsg] = useState('');
+  const share = async () => {
+    const lines = [
+      p.address,
+      [typeLabel(p), p.yearBuilt ? `built ${p.yearBuilt}` : null, p.sqft ? `${num(p.sqft)} sq ft` : null].filter(Boolean).join(' · '),
+      mao ? `Max allowable offer: ${money(mao)}` : null,
+      offer ? `Proposed offer: ${money(Number(offer))}` : null,
+      `Street View: ${streetViewUrl(p)}`,
+    ].filter(Boolean);
+    const r = await shareText(p.street, lines.join('\n'));
+    if (r === 'copied') {
+      setMsg('Copied');
+      window.setTimeout(() => setMsg(''), 1800);
+    }
+  };
+  return (
+    <button className="btn-ghost" onClick={share}>
+      {msg || 'Share'}
+    </button>
   );
 }
 
@@ -755,6 +792,7 @@ function OfferPanel({ p, onClose, onSave, onAnalyze }: { p: FinderProperty; onCl
               )}
               {at && <p className="depth-note">Opens the deal analyzer with this all-in cost ({money(at.allIn)}). The analyzer uses its own financing (a 30-year loan for the full all-in cost), so its results can differ from these.</p>}
               <button className="btn-ghost" onClick={() => onSave(u.mao.offer)}>Save to pipeline{u.mao.offer ? ` with ${money(u.mao.offer)} MAO` : ''}</button>
+              <ShareButton p={p} mao={u.mao.offer} />
             </div>
             <p className="disclaimer">Screening estimate for education, not an appraisal or loan approval. Verify rents, taxes, insurance and condition before you offer.</p>
           </>
@@ -826,6 +864,7 @@ function Pipeline({ pipe, onOffer }: { pipe: ReturnType<typeof usePipeline>; onO
           <textarea className="input input-plain notes-input" rows={3} value={d.notes} onChange={(e) => pipe.update(d.id, { notes: e.target.value.slice(0, 5000) })} />
           <div className="prop-actions">
             <button className="btn btn-sm" onClick={() => onOffer(d.property)}>Analyze deal <IconArrow /></button>
+            <ShareButton p={d.property} mao={d.mao} offer={d.proposedOffer} />
             <StreetViewLink p={d.property} />
             <button className="btn-ghost danger" onClick={() => confirm('Remove this deal from your pipeline?') && pipe.remove(d.id)}>Remove</button>
             <span className="fine">Updated {new Date(d.updatedAt).toLocaleDateString('en-US')}</span>

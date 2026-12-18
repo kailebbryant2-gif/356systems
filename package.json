@@ -9,9 +9,19 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "test": "vitest run",
     "update-data": "python3 scripts/build-stl-data.py",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "app:build": "node scripts/check-app-env.mjs && vite build --mode app && cap sync ios",
+    "app:open": "cap open ios"
   },
   "dependencies": {
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
     "cheerio": "^1.2.0",
     "express": "^5.3.0",
     "react": "^19.3.1",
@@ -19,6 +29,7 @@
     "tsx": "^4.23.15"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

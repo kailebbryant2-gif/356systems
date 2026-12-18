@@ -1,0 +1,46 @@
+# Cloud build for the Dealwise iOS app (no Mac needed): https://codemagic.io
+# One-time setup in Codemagic (see docs/app-store.md):
+#   1. Add this GitHub repo as an app.
+#   2. Team settings > Integrations > Developer Portal: connect an App Store Connect API key
+#      and name the integration "Dealwise ASC" (or change the name below).
+#   3. Set VITE_API_BASE below to the Dealwise server URL on Render.
+workflows:
+  ios-testflight:
+    name: Dealwise iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: Dealwise ASC
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.multifamilymethods.dealwise
+      node: 24
+      xcode: latest
+      vars:
+        VITE_API_BASE: https://REPLACE-WITH-YOUR-RENDER-URL.onrender.com
+    triggering:
+      events:
+        - tag # build when a git tag like ios-1.0.0 is pushed
+      tag_patterns:
+        - pattern: 'ios-*'
+    scripts:
+      - name: Install dependencies
+        script: npm ci
+      - name: Build the app's pages and sync them into the iOS project
+        script: npm run app:build
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Set the build number
+        script: |
+          cd ios/App
+          agvtool new-version -all $BUILD_NUMBER
+      - name: Build the .ipa
+        script: xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
